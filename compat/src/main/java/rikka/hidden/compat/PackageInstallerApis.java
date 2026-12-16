@@ -188,12 +188,8 @@ public class PackageInstallerApis {
             PackageInstaller installer = ActivityThread.currentApplication().getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                params.setDontKillApp(true);
-            } else {
-                PackageInstallerHidden.SessionParamsHidden paramsHidden = Refine.unsafeCast(params);
-                paramsHidden.installFlags = paramsHidden.installFlags | flags;
-            }
+            PackageInstallerHidden.SessionParamsHidden paramsHidden = Refine.unsafeCast(params);
+            paramsHidden.installFlags = paramsHidden.installFlags | PackageManagerHidden.INSTALL_REPLACE_EXISTING | flags;
 
             try {
                 int sessionId = installer.createSession(params);
