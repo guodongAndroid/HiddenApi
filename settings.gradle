@@ -36,8 +36,6 @@ dependencyResolutionManagement {
             library('refine-annotation-processor', 'dev.rikka.tools.refine', 'annotation-processor').versionRef('refine')
 
             library('androidx-annotation', 'androidx.annotation', 'annotation').versionRef('annotation')
-            library('buildcompat', 'dev.rikka.rikkax.buildcompat', 'buildcompat').versionRef('buildcompat')
-            library('parcelablelist', 'dev.rikka.rikkax.parcelablelist', 'parcelablelist').versionRef('parcelablelist')
         }
     }
 }

@@ -26,10 +26,6 @@ dependencies {
     implementation libs.refine.runtime
 
     compileOnly libs.androidx.annotation
-    implementation(libs.buildcompat) {
-        exclude group: 'androidx.annotation', module: 'annotation'
-    }
-    implementation libs.parcelablelist
 
     compileOnly project(':stub')
 }
