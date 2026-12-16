@@ -45,7 +45,7 @@ public class PackageInstallerApis {
 
     private static final String TAG = "PackageInstallerApis";
 
-    public static void installPackage(@NonNull String apkFilePath, @NonNull IPackageInstallObserver observer)
+    public static void installPackage(@NonNull String apkFilePath, int flags, @NonNull IPackageInstallObserver observer)
             throws RemoteException {
         File apkFile = new File(apkFilePath);
         if (!apkFile.exists()) {
@@ -54,42 +54,42 @@ public class PackageInstallerApis {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            installPackageApi28(observer, apkFile);
+            installPackageApi28(observer, flags, apkFile);
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            installPackageApi24(observer, apkFile);
+            installPackageApi24(observer, flags, apkFile);
         } else {
-            installPackageApiLegacy(observer, apkFile);
+            installPackageApiLegacy(observer, flags, apkFile);
         }
     }
 
-    public static void installPackageNoThrow(@NonNull String apkFilePath, @NonNull IPackageInstallObserver observer) {
+    public static void installPackageNoThrow(@NonNull String apkFilePath, int flags, @NonNull IPackageInstallObserver observer) {
         try {
-            installPackage(apkFilePath, observer);
+            installPackage(apkFilePath, flags, observer);
         } catch (Throwable e) {
             observer.onPackageInstalled("", false, -1, e.getMessage(), null);
         }
     }
 
     @RequiresPermission(anyOf = {Manifest.permission.REQUEST_DELETE_PACKAGES, Manifest.permission.DELETE_PACKAGES})
-    public static void uninstallPackage(@NonNull String packageName, @NonNull IPackageDeleteObserver observer) throws RemoteException {
+    public static void uninstallPackage(@NonNull String packageName, int flags, @NonNull IPackageDeleteObserver observer) throws RemoteException {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            uninstallPackageApi34(packageName, observer);
+            uninstallPackageApi34(packageName, flags, observer);
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            uninstallPackageApi28(packageName, observer);
+            uninstallPackageApi28(packageName, flags, observer);
         } else {
-            uninstallPackageApiLegacy(packageName, observer);
+            uninstallPackageApiLegacy(packageName, flags, observer);
         }
     }
 
-    public static void uninstallPackageNoThrow(@NonNull String packageName, @NonNull IPackageDeleteObserver observer) {
+    public static void uninstallPackageNoThrow(@NonNull String packageName, int flags, @NonNull IPackageDeleteObserver observer) {
         try {
-            uninstallPackage(packageName, observer);
+            uninstallPackage(packageName, flags, observer);
         } catch (Throwable e) {
             observer.onPackageDeleted(packageName, false, -1, e.getMessage(), null);
         }
     }
 
-    private static void uninstallPackageApiLegacy(@NonNull String packageName, @NonNull IPackageDeleteObserver observer) throws RemoteException {
+    private static void uninstallPackageApiLegacy(@NonNull String packageName, int flags, @NonNull IPackageDeleteObserver observer) throws RemoteException {
         int userId = UserHandleHidden.myUserId();
         packageManager.get().deletePackage(packageName, new IPackageDeleteObserver2.Stub() {
             @Override
@@ -97,11 +97,11 @@ public class PackageInstallerApis {
                 boolean isSuccessful = returnCode == PackageManagerHidden.DELETE_SUCCEEDED;
                 observer.onPackageDeleted(packageName, isSuccessful, returnCode, msg, null);
             }
-        }, userId, PackageManagerHidden.DELETE_ALL_USERS);
+        }, userId, PackageManagerHidden.DELETE_ALL_USERS | flags);
     }
 
     @RequiresApi(Build.VERSION_CODES.P)
-    private static void uninstallPackageApi28(@NonNull String packageName, @NonNull IPackageDeleteObserver observer) throws RemoteException {
+    private static void uninstallPackageApi28(@NonNull String packageName, int flags, @NonNull IPackageDeleteObserver observer) throws RemoteException {
         IPackageInstaller installer = packageManager.get().getPackageInstaller();
 
         //noinspection ExtractMethodRecommender
@@ -123,11 +123,11 @@ public class PackageInstallerApis {
         } else {
             callerPackageName = ActivityThread.currentApplication().getPackageName();
         }
-        installer.uninstall(new VersionedPackage(packageName, PackageManager.VERSION_CODE_HIGHEST), callerPackageName, 0, Refine.unsafeCast(sender), UserHandleHidden.myUserId());
+        installer.uninstall(new VersionedPackage(packageName, PackageManager.VERSION_CODE_HIGHEST), callerPackageName, flags, Refine.unsafeCast(sender), UserHandleHidden.myUserId());
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private static void uninstallPackageApi34(@NonNull String packageName, @NonNull IPackageDeleteObserver observer) throws RemoteException {
+    private static void uninstallPackageApi34(@NonNull String packageName, int flags, @NonNull IPackageDeleteObserver observer) throws RemoteException {
         IPackageInstaller installer = packageManager.get().getPackageInstaller();
         IIntentSender senderAdapter = new IntentSenderAdapter() {
             @Override
@@ -141,10 +141,10 @@ public class PackageInstallerApis {
         };
 
         IntentSenderHidden sender = new IntentSenderHidden(senderAdapter);
-        installer.uninstall(new VersionedPackage(packageName, PackageManager.VERSION_CODE_HIGHEST), ActivityThread.currentApplication().getOpPackageName(), 0, Refine.unsafeCast(sender), UserHandleHidden.myUserId());
+        installer.uninstall(new VersionedPackage(packageName, PackageManager.VERSION_CODE_HIGHEST), ActivityThread.currentApplication().getOpPackageName(), flags, Refine.unsafeCast(sender), UserHandleHidden.myUserId());
     }
 
-    private static void installPackageApiLegacy(@NonNull IPackageInstallObserver observer, File apkFile) throws RemoteException {
+    private static void installPackageApiLegacy(@NonNull IPackageInstallObserver observer, int flags, File apkFile) throws RemoteException {
         Uri packageUri = Uri.fromFile(apkFile);
         int userId = UserHandleHidden.getCallingUserId();
         //noinspection InstantiationOfUtilityClass
@@ -161,11 +161,11 @@ public class PackageInstallerApis {
                         extras
                 );
             }
-        }, PackageManagerHidden.INSTALL_REPLACE_EXISTING | PackageManagerHidden.INSTALL_DONT_KILL_APP, ActivityThread.currentApplication().getPackageName(), params, null, userId);
+        }, PackageManagerHidden.INSTALL_REPLACE_EXISTING | flags, ActivityThread.currentApplication().getPackageName(), params, null, userId);
     }
 
     @RequiresApi(Build.VERSION_CODES.N)
-    private static void installPackageApi24(@NonNull IPackageInstallObserver observer, File apkFile) throws RemoteException {
+    private static void installPackageApi24(@NonNull IPackageInstallObserver observer, int flags, File apkFile) throws RemoteException {
         Uri packageUri = Uri.fromFile(apkFile);
         packageManager.get().installPackageAsUser(packageUri.getPath(), new PackageInstallObserver2Adapter() {
             @Override
@@ -179,11 +179,11 @@ public class PackageInstallerApis {
                         extras
                 );
             }
-        }, PackageManagerHidden.INSTALL_REPLACE_EXISTING | PackageManagerHidden.INSTALL_DONT_KILL_APP, ActivityThread.currentApplication().getPackageName(), UserHandleHidden.myUserId());
+        }, PackageManagerHidden.INSTALL_REPLACE_EXISTING | flags, ActivityThread.currentApplication().getPackageName(), UserHandleHidden.myUserId());
     }
 
     @RequiresApi(Build.VERSION_CODES.P)
-    private static void installPackageApi28(@NonNull IPackageInstallObserver observer, File apkFile) {
+    private static void installPackageApi28(@NonNull IPackageInstallObserver observer, int flags, File apkFile) {
         new Thread(() -> {
             PackageInstaller installer = ActivityThread.currentApplication().getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
@@ -192,7 +192,7 @@ public class PackageInstallerApis {
                 params.setDontKillApp(true);
             } else {
                 PackageInstallerHidden.SessionParamsHidden paramsHidden = Refine.unsafeCast(params);
-                paramsHidden.installFlags = paramsHidden.installFlags | PackageManagerHidden.INSTALL_DONT_KILL_APP;
+                paramsHidden.installFlags = paramsHidden.installFlags | flags;
             }
 
             try {
