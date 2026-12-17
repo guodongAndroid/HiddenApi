@@ -9,6 +9,10 @@ import dev.rikka.tools.refine.RefineAs;
 @RefineAs(Context.class)
 public class ContextHidden {
 
+    public UserHandle getUser() {
+        throw new RuntimeException();
+    }
+
     public int getUserId() {
         throw new RuntimeException();
     }

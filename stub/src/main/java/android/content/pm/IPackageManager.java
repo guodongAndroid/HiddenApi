@@ -136,6 +136,20 @@ public interface IPackageManager extends IInterface {
     void replacePreferredActivity(IntentFilter filter, int match, ComponentName[] set, ComponentName activity, int userId)
             throws RemoteException;
 
+    void addPersistentPreferredActivity(IntentFilter filter, ComponentName activity, int userId)
+            throws RemoteException;
+
+    void clearPackagePersistentPreferredActivities(String packageName, int userId)
+            throws RemoteException;
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    void clearPersistentPreferredActivity(IntentFilter filter, int userId)
+            throws RemoteException;
+
+    @RequiresApi(Build.VERSION_CODES.N)
+    void flushPackageRestrictionsAsUser(int userId)
+            throws RemoteException;
+
     void installPackageAsUser(String originPath, IPackageInstallObserver2 observer, int flags, String installerPackageName, VerificationParams verificationParams, String packageAbiOverride, int userId)
             throws RemoteException;
 

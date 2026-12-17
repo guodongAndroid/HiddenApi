@@ -3,6 +3,10 @@ package rikka.hidden.compat;
 import static rikka.hidden.compat.Services.activityManager;
 import static rikka.hidden.compat.Services.packageManager;
 
+import android.app.ActivityThread;
+import android.app.Application;
+import android.app.role.RoleManager;
+import android.app.role.RoleManagerHidden;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContextHidden;
@@ -15,16 +19,21 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
 import android.os.RemoteException;
+import android.os.UserHandle;
 import android.text.TextUtils;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 import dev.rikka.tools.refine.Refine;
+import rikka.hidden.compat.util.RunSuspend;
 
 /**
  * Created by guodongAndroid on 2025/8/8
@@ -33,20 +42,56 @@ public class LauncherApis {
 
     private static final String TAG = "LauncherApis";
 
+    private static final Executor executor = Executors.newSingleThreadExecutor();
+
     @Nullable
     public static ComponentName getLauncher() throws RemoteException {
-        List<ResolveInfo> resolveInfos = new ArrayList<>();
-        return packageManager.get().getHomeActivities(resolveInfos);
+        ComponentName packageName = resolveHomeActivity();
+        if (packageName != null) {
+            return packageName;
+        }
+
+        return getHomeActivities();
+    }
+
+    @Nullable
+    private static ComponentName resolveHomeActivity() {
+        Intent intent = new Intent(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_HOME);
+        intent.addCategory(Intent.CATEGORY_DEFAULT);
+
+        Application application = ActivityThread.currentApplication();
+
+        ResolveInfo resolveInfo = application.getPackageManager().resolveActivity(
+                intent,
+                PackageManager.MATCH_DEFAULT_ONLY
+        );
+
+        if (resolveInfo == null) {
+            return null;
+        }
+
+        ActivityInfo activityInfo = resolveInfo.activityInfo;
+        if (activityInfo == null) {
+            return null;
+        }
+
+        return new ComponentName(activityInfo.packageName, activityInfo.name);
     }
 
     @Nullable
     public static ComponentName getLauncherNoThrow() {
-        List<ResolveInfo> resolveInfos = new ArrayList<>();
         try {
-            return packageManager.get().getHomeActivities(resolveInfos);
+            return getLauncher();
         } catch (Throwable ignore) {
             return null;
         }
+    }
+
+    @Nullable
+    private static ComponentName getHomeActivities() throws RemoteException {
+        List<ResolveInfo> resolveInfos = new ArrayList<>();
+        return packageManager.get().getHomeActivities(resolveInfos);
     }
 
     public static boolean setLauncher(@NonNull Context context, @NonNull String packageName)
@@ -67,30 +112,38 @@ public class LauncherApis {
             return true;
         }
 
-        IPackageManager manager = packageManager.get();
-        int userId = Refine.<ContextHidden>unsafeCast(context).getUserId();
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            manager.setHomeActivity(launchComponentName, userId);
+        boolean result;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            result = setLauncherApi34(context, packageName);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            result = setLauncherApi29(context, packageName);
         } else {
-            IntentFilter homeFilter = new IntentFilter(Intent.ACTION_MAIN);
-            homeFilter.addCategory(Intent.CATEGORY_HOME);
-            homeFilter.addCategory(Intent.CATEGORY_DEFAULT);
-            homeFilter.addCategory(Intent.CATEGORY_LAUNCHER);
-
-            manager.replacePreferredActivity(
-                    homeFilter,
-                    IntentFilter.MATCH_CATEGORY_EMPTY,
-                    new ComponentName[]{},
-                    launchComponentName,
-                    userId);
+            result = setLauncherLegacy(context, launchComponentName);
         }
 
         if (homeComponentName != null) {
+            int userId = Refine.<ContextHidden>unsafeCast(context).getUserId();
             activityManager.get().killBackgroundProcesses(homeComponentName.getPackageName(), userId);
         }
 
-        return true;
+        addPersistentPreferredActivity(context, launchComponentName);
+
+        return result;
+    }
+
+    private static void addPersistentPreferredActivity(@NonNull Context context, @NonNull ComponentName launchComponentName) throws RemoteException {
+        IPackageManager manager = packageManager.get();
+        int userId = Refine.<ContextHidden>unsafeCast(context).getUserId();
+
+        IntentFilter homeFilter = new IntentFilter(Intent.ACTION_MAIN);
+        homeFilter.addCategory(Intent.CATEGORY_HOME);
+        homeFilter.addCategory(Intent.CATEGORY_DEFAULT);
+
+        manager.addPersistentPreferredActivity(homeFilter, launchComponentName, userId);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            manager.flushPackageRestrictionsAsUser(userId);
+        }
     }
 
     public static boolean setLauncherNoThrow(@NonNull Context context, @NonNull String packageName) {
@@ -99,6 +152,42 @@ public class LauncherApis {
         } catch (Throwable ignore) {
             return false;
         }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private static boolean setLauncherApi34(@NonNull Context context, @NonNull String packageName) {
+        RoleManagerHidden roleManager = Refine.unsafeCast(context.getSystemService(RoleManager.class));
+        RunSuspend<Boolean> suspend = new RunSuspend<>();
+        roleManager.setDefaultApplication(RoleManager.ROLE_HOME, packageName, 0, executor, suspend::resumeWith);
+        return suspend.await();
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private static boolean setLauncherApi29(@NonNull Context context, @NonNull String packageName) {
+        RoleManagerHidden roleManager = Refine.unsafeCast(context.getSystemService(RoleManager.class));
+        UserHandle user = Refine.<ContextHidden>unsafeCast(context).getUser();
+        RunSuspend<Boolean> suspend = new RunSuspend<>();
+        roleManager.addRoleHolderAsUser(RoleManager.ROLE_HOME, packageName, 0, user, executor, suspend::resumeWith);
+        return suspend.await(RunSuspend.DEFAULT_AWAIT_TIMEOUT_DURATION);
+    }
+
+    private static boolean setLauncherLegacy(@NonNull Context context, @NonNull ComponentName launchComponentName) throws RemoteException {
+        IPackageManager manager = packageManager.get();
+        int userId = Refine.<ContextHidden>unsafeCast(context).getUserId();
+
+        IntentFilter homeFilter = new IntentFilter(Intent.ACTION_MAIN);
+        homeFilter.addCategory(Intent.CATEGORY_HOME);
+        homeFilter.addCategory(Intent.CATEGORY_DEFAULT);
+        homeFilter.addCategory(Intent.CATEGORY_LAUNCHER);
+
+        manager.replacePreferredActivity(
+                homeFilter,
+                IntentFilter.MATCH_CATEGORY_EMPTY,
+                new ComponentName[]{},
+                launchComponentName,
+                userId);
+
+        return true;
     }
 
     @Nullable
