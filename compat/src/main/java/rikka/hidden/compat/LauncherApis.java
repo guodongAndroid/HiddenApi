@@ -63,7 +63,7 @@ public class LauncherApis {
         }
 
         ComponentName homeComponentName = getLauncher();
-        if (homeComponentName != null && homeComponentName == launchComponentName) {
+        if (homeComponentName != null && homeComponentName.equals(launchComponentName)) {
             return true;
         }
 
