@@ -115,7 +115,7 @@ public class LauncherApis {
             result = setLauncherLegacy(context, launchComponentName);
         }
 
-        clearPackagePersistentPreferredActivities(context, launchComponentName);
+        clearPersistentPreferredActivities(context, launchComponentName);
         addPersistentPreferredActivity(context, launchComponentName);
 
         return result;
@@ -136,11 +136,18 @@ public class LauncherApis {
         }
     }
 
-    private static void clearPackagePersistentPreferredActivities(@NonNull Context context, @NonNull ComponentName launchComponentName) throws RemoteException {
+    private static void clearPersistentPreferredActivities(@NonNull Context context, @NonNull ComponentName launchComponentName) throws RemoteException {
         IPackageManager manager = packageManager.get();
         int userId = Refine.<ContextHidden>unsafeCast(context).getUserId();
 
         manager.clearPackagePersistentPreferredActivities(launchComponentName.getPackageName(), userId);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            IntentFilter filter = new IntentFilter(Intent.ACTION_MAIN);
+            filter.addCategory(Intent.CATEGORY_HOME);
+            filter.addCategory(Intent.CATEGORY_DEFAULT);
+            manager.clearPersistentPreferredActivity(filter, userId);
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             manager.flushPackageRestrictionsAsUser(userId);
