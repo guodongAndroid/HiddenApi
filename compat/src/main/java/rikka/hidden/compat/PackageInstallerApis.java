@@ -191,9 +191,10 @@ public class PackageInstallerApis {
             PackageInstallerHidden.SessionParamsHidden paramsHidden = Refine.unsafeCast(params);
             paramsHidden.installFlags = paramsHidden.installFlags | PackageManagerHidden.INSTALL_REPLACE_EXISTING | flags;
 
+            PackageInstaller.Session session = null;
             try {
                 int sessionId = installer.createSession(params);
-                PackageInstaller.Session session = installer.openSession(sessionId);
+                session = installer.openSession(sessionId);
                 OutputStream os = session.openWrite("InstallApp.apk", 0, apkFile.length());
                 FileInputStream fis = new FileInputStream(apkFile);
                 byte[] buffer = new byte[8192];
@@ -205,7 +206,6 @@ public class PackageInstallerApis {
                 session.fsync(os);
                 fis.close();
                 os.close();
-                session.close();
 
                 //noinspection ExtractMethodRecommender
                 IIntentSender senderAdapter = new IntentSenderAdapter() {
@@ -227,6 +227,10 @@ public class PackageInstallerApis {
             } catch (Exception e) {
                 Log.d(TAG, "installPackage: 创建或打开Session失败");
                 observer.onPackageInstalled("", false, -1, e.getMessage(), null);
+            } finally {
+                if (session != null) {
+                    session.close();
+                }
             }
         }).start();
     }

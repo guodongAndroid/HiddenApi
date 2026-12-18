@@ -1,6 +1,5 @@
 package rikka.hidden.compat;
 
-import static rikka.hidden.compat.Services.activityManager;
 import static rikka.hidden.compat.Services.packageManager;
 
 import android.app.ActivityThread;
@@ -107,11 +106,6 @@ public class LauncherApis {
             return false;
         }
 
-        ComponentName homeComponentName = getLauncher();
-        if (homeComponentName != null && homeComponentName.equals(launchComponentName)) {
-            return true;
-        }
-
         boolean result;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             result = setLauncherApi34(context, packageName);
@@ -121,11 +115,7 @@ public class LauncherApis {
             result = setLauncherLegacy(context, launchComponentName);
         }
 
-        if (homeComponentName != null) {
-            int userId = Refine.<ContextHidden>unsafeCast(context).getUserId();
-            activityManager.get().killBackgroundProcesses(homeComponentName.getPackageName(), userId);
-        }
-
+        clearPackagePersistentPreferredActivities(context, launchComponentName);
         addPersistentPreferredActivity(context, launchComponentName);
 
         return result;
@@ -140,6 +130,17 @@ public class LauncherApis {
         homeFilter.addCategory(Intent.CATEGORY_DEFAULT);
 
         manager.addPersistentPreferredActivity(homeFilter, launchComponentName, userId);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            manager.flushPackageRestrictionsAsUser(userId);
+        }
+    }
+
+    private static void clearPackagePersistentPreferredActivities(@NonNull Context context, @NonNull ComponentName launchComponentName) throws RemoteException {
+        IPackageManager manager = packageManager.get();
+        int userId = Refine.<ContextHidden>unsafeCast(context).getUserId();
+
+        manager.clearPackagePersistentPreferredActivities(launchComponentName.getPackageName(), userId);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             manager.flushPackageRestrictionsAsUser(userId);
